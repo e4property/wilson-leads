@@ -726,6 +726,43 @@ def fetch_on_market_status(records):
     return records
 
 
+def load_manual_clerk_imports(known_docs, run_ts):
+    """Filings read by hand from the clerk site (data/clerk_import/*.json, rows of
+    [doc_number, recorded, sale_date, address_or_legal]). The site blocks the robot.
+    Already-known doc numbers are skipped, so old files can stay in place."""
+    out = []
+    folder = Path(__file__).resolve().parent.parent / "data" / "clerk_import"
+    for path in sorted(folder.glob("*.json")):
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as e:
+            log.warning(f"Manual clerk import {path.name}: {e}")
+            continue
+        added = 0
+        for doc, recorded, sale, text in rows:
+            if doc in known_docs:
+                continue
+            rec = new_record(doc, "NOF", run_ts=run_ts)
+            month, _, year = recorded.split("/")
+            rec["date_filed"] = f"{month}/{year}"
+            rec["sale_date"] = sale
+            names = re.search(r"\(([^)]*)\)", text)
+            if names:
+                rec["owner"] = names.group(1).title()
+            if re.match(r"^\d+ [A-Z]", text) and " AC " not in text:
+                rec["address"] = text
+            else:
+                rec["legal_desc"] = text
+            tail = re.search(r",\s*([A-Z .]+),\s*[A-Z]+,\s*(\d{5})\s*$", text)
+            if tail:
+                rec["city"], rec["zip"] = tail.group(1).title(), tail.group(2)
+            known_docs.add(doc)
+            out.append(rec)
+            added += 1
+        log.info(f"Manual clerk import {path.name}: {added} new records")
+    return out
+
+
 def main():
     run_ts = TODAY.isoformat()
     existing = []
@@ -738,6 +775,7 @@ def main():
     driver = get_driver()
     try:
         new_recs = scrape_foreclosures(known_docs, driver, run_ts)
+        new_recs += load_manual_clerk_imports(known_docs, run_ts)
         all_records = dedup(existing, new_recs)
         all_records = enrich_owners(all_records, driver)
     finally:
