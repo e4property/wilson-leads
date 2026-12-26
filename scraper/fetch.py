@@ -395,7 +395,7 @@ def scrape_foreclosures(known_docs, driver, run_ts, days=None):
         except Exception as e:
             log.warning(f"  Timeout offset={offset}: {e}")
             try:  # say plainly when the clerk site is showing its bot check
-                if "Just a moment" in driver.title:
+                if "Just a moment" in driver.title or "Attention Required" in driver.title:
                     log.warning("  BLOCKED by clerk site (bot check)")
                     print("::warning::Clerk site blocked the scraper; no new filings were read", flush=True)
             except Exception:
