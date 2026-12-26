@@ -33,6 +33,7 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from removed import drop_removed   # only drops leads the user asked to remove
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger(__name__)
@@ -523,22 +524,6 @@ def auction_passed(sale_date_str):
 # now a manual task, not an automatic one.
 
 
-def purge_past_auctions(records):
-    kept = []
-    for rec in records:
-        if rec.get("ghl_pushed") or rec.get("dash_has_phone") or rec.get("dash_phone"):
-            kept.append(rec)
-            continue
-        sd = rec.get("sale_date", "")
-        if sd and auction_passed(sd):
-            continue
-        kept.append(rec)
-    removed = len(records) - len(kept)
-    if removed:
-        log.info(f"Purged {removed} past-auction/too-soon leads")
-    return kept
-
-
 def score_record(rec):
     s = 5
     if rec.get("address"):
@@ -781,7 +766,7 @@ def main():
     finally:
         driver.quit()
 
-    all_records = purge_past_auctions(all_records)
+    all_records = drop_removed(all_records)
 
     try:
         all_records = fetch_on_market_status(all_records)
